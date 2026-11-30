@@ -5,7 +5,7 @@
 @media(max-width:690px){header,footer{gap:8px;padding:8px 12px}.tip{font-size:11px;left:8px}.height,.zoom{gap:6px}.views button{font-size:13px;padding:4px 7px}}
 </style><main><header><h1>Room Explorer</h1><nav class="views" aria-label="Camera views">
 <button data-view="all">Whole room</button><button data-view="bed">Books in the wall niche</button><button data-view="desk">Desk</button><button data-view="window">Windows</button></nav></header>
-<section class="stage"><canvas aria-label="Interactive 3D model of the room"></canvas><div id="error" class="error" hidden></div><span class="tip">Drag to rotate · Scroll to zoom</span></section>
+<section class="stage"><canvas aria-label="Interactive 3D model of the room"></canvas><div id="error" class="error" hidden></div><span class="tip">Drag to rotate · Pinch or scroll to zoom</span></section>
 <footer><label class="height">Eye height <input type="range" id="eyeHeight" min="45" max="850" step="1"><output id="readout" for="eyeHeight"></output></label>
 <div class="zoom"><button id="far" aria-label="Zoom out">−</button><span>Zoom</span><button id="near" aria-label="Zoom in">+</button></div></footer></main>
 <script>
@@ -64,10 +64,27 @@ function start(){
  }
  document.querySelector('#near').onclick=()=>zoom(.84);document.querySelector('#far').onclick=()=>zoom(1.19);
  canvas.addEventListener('wheel',ev=>{ev.preventDefault();zoom(Math.exp(clamp(ev.deltaY,-100,100)*.0014))},{passive:false});
- let pointer=null;
- canvas.onpointerdown=e=>{if(pointer)return;pointer={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)};
- canvas.onpointermove=e=>{if(!pointer||e.pointerId!==pointer.id)return;
-   const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;pointer.x=e.clientX;pointer.y=e.clientY;
+ const pointers = new Map();
+ canvas.onpointerdown = e => {
+   pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+   canvas.setPointerCapture(e.pointerId);
+ };
+ canvas.onpointermove = e => {
+   const point = pointers.get(e.pointerId);
+   if (!point) return;
+   const dx = e.clientX - point.x, dy = e.clientY - point.y;
+   point.x = e.clientX;
+   point.y = e.clientY;
+   if (pointers.size === 2) {
+     const [a, b] = pointers.values();
+     const other = a === point ? b : a;
+     const gapX = point.x - other.x, gapY = point.y - other.y;
+     const previous = Math.hypot(gapX - dx, gapY - dy);
+     const current = Math.hypot(gapX, gapY);
+     if (previous >= 2 && current >= 2) zoom(previous / current);
+     return;
+   }
+   if (pointers.size > 2) return;
    const origin=orbit?target:eye,moving=orbit?eye:target;
    const d=moving.map((n,i)=>n-origin[i]);const radius=Math.hypot(...d);
    const yaw=Math.atan2(d[0],d[2])+(orbit?-.007:.005)*dx;
@@ -75,7 +92,9 @@ function start(){
    moving[0]=origin[0]+radius*Math.cos(pitch)*Math.sin(yaw);moving[1]=origin[1]+radius*Math.sin(pitch);moving[2]=origin[2]+radius*Math.cos(pitch)*Math.cos(yaw);
    if(orbit)eye[1]=clamp(eye[1],45,850);displayHeight();
  };
- canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>{pointer=null};
+ canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = e => {
+   pointers.delete(e.pointerId);
+ };
  function render(){
    pending=false;
    const dpr=Math.min(devicePixelRatio||1,2),w=Math.max(1,Math.round(canvas.clientWidth*dpr)),h=Math.max(1,Math.round(canvas.clientHeight*dpr));
